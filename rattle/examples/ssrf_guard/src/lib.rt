@@ -1,0 +1,182 @@
+// Copyright 2026 Aleix Bertran Andreu
+// SPDX-License-Identifier: Apache-2.0
+
+//! Formally verified IANA IPv4 and IPv6 anti-SSRF network filter.
+//!
+//! Every exported function is `#![total]` (guaranteed termination, never panics, zero
+//! overflow) and carries machine-checked AnTT contracts verified down to x86-64 machine code.
+//! Designed for security-critical egress guards (e.g. headless browser probes and webhook
+//! fetchers) that must reject non-public, loopback, RFC 1918, CGNAT, cloud-metadata,
+//! multicast, reserved, and IPv4-mapped IPv6 bypass addresses.
+
+#![targets("x86_64-linux")]
+
+/// Returns true iff the TCP port is allowed for standard web egress (HTTP 80 / HTTPS 443).
+#[total]
+pub fn is_allowed_port(port: u16) -> bool
+    ensures { result ≡ specs.is_allowed_port port }
+{
+    port == 80 || port == 443
+}
+
+/// Returns true iff IPv4 address `a.b.c.d` is globally routable (IANA Special-Purpose
+/// Address Registry) and not multicast.
+#[total]
+pub fn is_public_ipv4(a: u8, b: u8, c: u8, d: u8) -> bool
+    ensures { result ≡ specs.is_public_ipv4 a b c d }
+{
+    if a == 0 {
+        return false;
+    }
+    if a == 10 {
+        return false;
+    }
+    if a == 100 && b >= 64 && b <= 127 {
+        return false;
+    }
+    if a == 127 {
+        return false;
+    }
+    if a == 169 && b == 254 {
+        return false;
+    }
+    if a == 172 && b >= 16 && b <= 31 {
+        return false;
+    }
+    if a == 192 && b == 0 && c == 0 {
+        return d == 9 || d == 10;
+    }
+    if a == 192 && b == 0 && c == 2 {
+        return false;
+    }
+    if a == 192 && b == 168 {
+        return false;
+    }
+    if a == 198 && (b == 18 || b == 19) {
+        return false;
+    }
+    if a == 198 && b == 51 && c == 100 {
+        return false;
+    }
+    if a == 203 && b == 0 && c == 113 {
+        return false;
+    }
+    if a >= 224 {
+        return false;
+    }
+    true
+}
+
+/// Returns true iff IPv6 address `s0:s1:s2:s3:s4:s5:s6:s7` is globally routable and not
+/// multicast. IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) delegate directly to
+/// `is_public_ipv4`, closing SSRF bypasses like `::ffff:127.0.0.1` and
+/// `::ffff:169.254.169.254`.
+#[total]
+pub fn is_public_ipv6(
+    s0: u16,
+    s1: u16,
+    s2: u16,
+    s3: u16,
+    s4: u16,
+    s5: u16,
+    s6: u16,
+    s7: u16,
+) -> bool
+    ensures { result ≡ specs.is_public_ipv6 s0 s1 s2 s3 s4 s5 s6 s7 }
+{
+    // IPv4-mapped IPv6 (::ffff:0:0/96)
+    if s0 == 0 && s1 == 0 && s2 == 0 && s3 == 0 && s4 == 0 && s5 == 65535 {
+        let a = (s6 / 256) as u8;
+        let b = (s6 % 256) as u8;
+        let c = (s7 / 256) as u8;
+        let d = (s7 % 256) as u8;
+        return is_public_ipv4(a, b, c, d);
+    }
+    // Unspecified (::/128) and loopback (::1/128)
+    if s0 == 0 && s1 == 0 && s2 == 0 && s3 == 0 && s4 == 0 && s5 == 0 && s6 == 0 && s7 <= 1 {
+        return false;
+    }
+    // NAT64 local-use (64:ff9b:1::/48)
+    if s0 == 100 && s1 == 65435 && s2 == 1 {
+        return false;
+    }
+    // Discard-only (100::/64)
+    if s0 == 256 && s1 == 0 && s2 == 0 && s3 == 0 {
+        return false;
+    }
+    // Documentation (2001:db8::/32)
+    if s0 == 8193 && s1 == 3512 {
+        return false;
+    }
+    // IETF Protocol Assignments (2001::/23) with IANA global exceptions
+    if s0 == 8193 && s1 < 512 {
+        if s1 == 1 && s2 == 0 && s3 == 0 && s4 == 0 && s5 == 0 && s6 == 0 && (s7 == 1 || s7 == 2) {
+            return true;
+        }
+        if s1 == 3 {
+            return true;
+        }
+        if s1 == 4 && s2 == 274 {
+            return true;
+        }
+        if s1 >= 32 && s1 <= 47 {
+            return true;
+        }
+        if s1 >= 48 && s1 <= 63 {
+            return true;
+        }
+        return false;
+    }
+    // 6to4 (2002::/16)
+    if s0 == 8194 {
+        return false;
+    }
+    // RFC 9637 documentation (3fff::/20)
+    if s0 == 16383 && s1 < 4096 {
+        return false;
+    }
+    // Unique Local (fc00::/7)
+    if s0 >= 64512 && s0 <= 65023 {
+        return false;
+    }
+    // Link-Local (fe80::/10)
+    if s0 >= 65152 && s0 <= 65215 {
+        return false;
+    }
+    // Multicast (ff00::/8)
+    if s0 >= 65280 {
+        return false;
+    }
+    true
+}
+
+#[test]
+fn rejects_non_public_and_accepts_global_ips() {
+    assert!(is_allowed_port(80));
+    assert!(is_allowed_port(443));
+    assert!(!is_allowed_port(22));
+    assert!(!is_allowed_port(8080));
+
+    assert!(!is_public_ipv4(0, 0, 0, 0));
+    assert!(!is_public_ipv4(10, 0, 0, 1));
+    assert!(!is_public_ipv4(100, 64, 0, 1));
+    assert!(!is_public_ipv4(127, 0, 0, 1));
+    assert!(!is_public_ipv4(169, 254, 169, 254));
+    assert!(!is_public_ipv4(172, 16, 0, 1));
+    assert!(!is_public_ipv4(192, 168, 1, 1));
+    assert!(!is_public_ipv4(224, 0, 0, 1));
+    assert!(!is_public_ipv4(255, 255, 255, 255));
+
+    assert!(is_public_ipv4(1, 1, 1, 1));
+    assert!(is_public_ipv4(8, 8, 8, 8));
+    assert!(is_public_ipv4(192, 0, 0, 9));
+
+    assert!(!is_public_ipv6(0, 0, 0, 0, 0, 0, 0, 0));
+    assert!(!is_public_ipv6(0, 0, 0, 0, 0, 0, 0, 1));
+    assert!(!is_public_ipv6(0, 0, 0, 0, 0, 65535, 32512, 1));
+    assert!(!is_public_ipv6(0, 0, 0, 0, 0, 65535, 43518, 43518));
+    assert!(!is_public_ipv6(64512, 0, 0, 0, 0, 0, 0, 1));
+    assert!(!is_public_ipv6(65152, 0, 0, 0, 0, 0, 0, 1));
+    assert!(!is_public_ipv6(65282, 0, 0, 0, 0, 0, 0, 1));
+    assert!(is_public_ipv6(10752, 5200, 16385, 2075, 0, 0, 0, 8206));
+}

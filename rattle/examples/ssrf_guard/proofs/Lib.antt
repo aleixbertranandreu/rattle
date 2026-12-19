@@ -1,0 +1,65 @@
+-- Copyright 2026 Aleix Bertran Andreu
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Machine-checked AnTT security theorems for the anti-SSRF IPv4/IPv6 filter.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.ssrf_guard.specs use is_public_ipv4, is_public_ipv6
+from RattleGenerated.Prelude use false, refl, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+
+pub ruleset default_tactic = (auto)
+
+pub theorem_loopback_ipv4_blocked : (b c d : ℕ) → is_public_ipv4 127 b c d ≡ false
+theorem_loopback_ipv4_blocked b c d = refl
+
+pub theorem_rfc1918_10_blocked : (b c d : ℕ) → is_public_ipv4 10 b c d ≡ false
+theorem_rfc1918_10_blocked b c d = refl
+
+pub theorem_rfc1918_172_blocked :
+    (b c d : ℕ) → 16 ≤ b → b ≤ 31 → is_public_ipv4 172 b c d ≡ false
+theorem_rfc1918_172_blocked b c d lo hi = grind
+
+pub theorem_rfc1918_192_blocked : (c d : ℕ) → is_public_ipv4 192 168 c d ≡ false
+theorem_rfc1918_192_blocked c d = refl
+
+pub theorem_cloud_metadata_blocked : (c d : ℕ) → is_public_ipv4 169 254 c d ≡ false
+theorem_cloud_metadata_blocked c d = refl
+
+pub theorem_cgnat_blocked :
+    (b c d : ℕ) → 64 ≤ b → b ≤ 127 → is_public_ipv4 100 b c d ≡ false
+theorem_cgnat_blocked b c d lo hi = grind
+
+pub theorem_multicast_and_reserved_blocked :
+    (a b c d : ℕ) → 224 ≤ a → is_public_ipv4 a b c d ≡ false
+theorem_multicast_and_reserved_blocked a b c d hi = grind
+
+pub theorem_ipv6_loopback_blocked : is_public_ipv6 0 0 0 0 0 0 0 1 ≡ false
+theorem_ipv6_loopback_blocked = refl
+
+pub theorem_ipv6_mapped_metadata_blocked :
+    (c d : ℕ) → c < 256 → d < 256 →
+    is_public_ipv6 0 0 0 0 0 65535 (169 * 256 + 254) (c * 256 + d) ≡ false
+theorem_ipv6_mapped_metadata_blocked c d hc hd = grind
+
+pub theorem_ipv6_mapped_loopback_blocked :
+    (b c d : ℕ) → b < 256 → c < 256 → d < 256 →
+    is_public_ipv6 0 0 0 0 0 65535 (127 * 256 + b) (c * 256 + d) ≡ false
+theorem_ipv6_mapped_loopback_blocked b c d hb hc hd = grind
+
+pub theorem_ipv6_ula_blocked :
+    (s0 s1 s2 s3 s4 s5 s6 s7 : ℕ) → 64512 ≤ s0 → s0 ≤ 65023 →
+    is_public_ipv6 s0 s1 s2 s3 s4 s5 s6 s7 ≡ false
+theorem_ipv6_ula_blocked s0 s1 s2 s3 s4 s5 s6 s7 h1 h2 = grind
+
+pub theorem_ipv6_link_local_blocked :
+    (s0 s1 s2 s3 s4 s5 s6 s7 : ℕ) → 65152 ≤ s0 → s0 ≤ 65215 →
+    is_public_ipv6 s0 s1 s2 s3 s4 s5 s6 s7 ≡ false
+theorem_ipv6_link_local_blocked s0 s1 s2 s3 s4 s5 s6 s7 h1 h2 = grind
+
+pub theorem_ipv6_multicast_blocked :
+    (s0 s1 s2 s3 s4 s5 s6 s7 : ℕ) → 65280 ≤ s0 →
+    is_public_ipv6 s0 s1 s2 s3 s4 s5 s6 s7 ≡ false
+theorem_ipv6_multicast_blocked s0 s1 s2 s3 s4 s5 s6 s7 h = grind

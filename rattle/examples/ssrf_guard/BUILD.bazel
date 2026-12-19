@@ -1,0 +1,15 @@
+# Copyright 2026 Aleix Bertran Andreu
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "ssrf_guard",
+    deps = ["//library/std"],
+)
+
+rattle_test(
+    name = "ssrf_guard_test",
+    size = "small",
+    crate = ":ssrf_guard",
+)

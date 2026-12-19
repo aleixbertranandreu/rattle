@@ -1,0 +1,46 @@
+-- Copyright 2026 Aleix Bertran Andreu
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Mathematical specifications for the formally verified IANA IPv4/IPv6 anti-SSRF guard.
+
+from RattleGenerated.Prelude use
+    Bool, cond, eqb, false, leb, ltb, true, ℕ, ◌%◌, ◌&&◌, ◌/◌, ◌||◌
+
+abbrev pub is_allowed_port : ℕ → Bool
+is_allowed_port port = eqb port 80 || eqb port 443
+
+abbrev pub is_public_ipv4 : ℕ → ℕ → ℕ → ℕ → Bool
+is_public_ipv4 a b c d =
+    cond (eqb a 0) false (
+    cond (eqb a 10) false (
+    cond (eqb a 100 && leb 64 b && leb b 127) false (
+    cond (eqb a 127) false (
+    cond (eqb a 169 && eqb b 254) false (
+    cond (eqb a 172 && leb 16 b && leb b 31) false (
+    cond (eqb a 192 && eqb b 0 && eqb c 0) (eqb d 9 || eqb d 10) (
+    cond (eqb a 192 && eqb b 0 && eqb c 2) false (
+    cond (eqb a 192 && eqb b 168) false (
+    cond (eqb a 198 && (eqb b 18 || eqb b 19)) false (
+    cond (eqb a 198 && eqb b 51 && eqb c 100) false (
+    cond (eqb a 203 && eqb b 0 && eqb c 113) false (
+    cond (leb 224 a) false true))))))))))))
+
+abbrev pub is_public_ipv6 : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Bool
+is_public_ipv6 s0 s1 s2 s3 s4 s5 s6 s7 =
+    cond (eqb s0 0 && eqb s1 0 && eqb s2 0 && eqb s3 0 && eqb s4 0 && eqb s5 65535)
+        (is_public_ipv4 (s6 / 256) (s6 % 256) (s7 / 256) (s7 % 256)) (
+    cond (eqb s0 0 && eqb s1 0 && eqb s2 0 && eqb s3 0 && eqb s4 0 && eqb s5 0 && eqb s6 0 && leb s7 1) false (
+    cond (eqb s0 100 && eqb s1 65435 && eqb s2 1) false (
+    cond (eqb s0 256 && eqb s1 0 && eqb s2 0 && eqb s3 0) false (
+    cond (eqb s0 8193 && eqb s1 3512) false (
+    cond (eqb s0 8193 && ltb s1 512) (
+        cond (eqb s1 1 && eqb s2 0 && eqb s3 0 && eqb s4 0 && eqb s5 0 && eqb s6 0 && (eqb s7 1 || eqb s7 2)) true (
+        cond (eqb s1 3) true (
+        cond (eqb s1 4 && eqb s2 274) true (
+        cond (leb 32 s1 && leb s1 47) true (
+        cond (leb 48 s1 && leb s1 63) true false))))) (
+    cond (eqb s0 8194) false (
+    cond (eqb s0 16383 && ltb s1 4096) false (
+    cond (leb 64512 s0 && leb s0 65023) false (
+    cond (leb 65152 s0 && leb s0 65215) false (
+    cond (leb 65280 s0) false true))))))))))
