@@ -1,0 +1,54 @@
+-- Copyright 2026 Aleix Bertran Andreu
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Proofs of the u64 overflow-free implementation matching the ideal unbounded-ℕ specification,
+-- plus 8 standalone distributed-systems rate-limiter theorems.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.token_bucket.specs use refill_tokens, step_bucket, try_consume
+from RattleGenerated.Prelude use false, refl, true, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- Standalone Distributed-Systems Rate-Limiter Theorems ---------------------------------
+
+pub theorem_refill_bounded :
+    (tokens cap elapsed rate : ℕ) → refill_tokens tokens cap elapsed rate ≤ cap
+theorem_refill_bounded tokens cap elapsed rate = grind
+
+pub theorem_refill_monotone_in_time :
+    (tokens cap e1 e2 rate : ℕ) → e1 ≤ e2 →
+    refill_tokens tokens cap e1 rate ≤ refill_tokens tokens cap e2 rate
+theorem_refill_monotone_in_time tokens cap e1 e2 rate h = grind
+
+pub theorem_refill_zero_elapsed_preserves :
+    (tokens cap rate : ℕ) → tokens ≤ cap →
+    refill_tokens tokens cap 0 rate ≡ tokens
+theorem_refill_zero_elapsed_preserves tokens cap rate h = grind
+
+pub theorem_consume_zero_always_allows :
+    (tokens cap : ℕ) → (try_consume tokens cap 0).0 ≡ true
+theorem_consume_zero_always_allows tokens cap = grind
+
+pub theorem_consume_over_balance_denies :
+    (tokens cap cost : ℕ) → tokens ≤ cap → tokens < cost →
+    (try_consume tokens cap cost).0 ≡ false
+theorem_consume_over_balance_denies tokens cap cost h1 h2 = grind
+
+pub theorem_consume_conservation :
+    (tokens cap cost : ℕ) → tokens ≤ cap → cost ≤ tokens →
+    (try_consume tokens cap cost).1 + cost ≡ tokens
+theorem_consume_conservation tokens cap cost h1 h2 = grind
+
+pub theorem_consume_deny_preserves_balance :
+    (tokens cap cost : ℕ) → tokens ≤ cap → tokens < cost →
+    (try_consume tokens cap cost).1 ≡ tokens
+theorem_consume_deny_preserves_balance tokens cap cost h1 h2 = grind
+
+pub theorem_step_result_bounded :
+    (tokens cap elapsed rate cost : ℕ) →
+    (step_bucket tokens cap elapsed rate cost).1 ≤ cap
+theorem_step_result_bounded tokens cap elapsed rate cost = grind

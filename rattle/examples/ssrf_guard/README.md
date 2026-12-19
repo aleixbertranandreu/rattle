@@ -1,6 +1,6 @@
 # Formally Verified Anti-SSRF IPv4 / IPv6 Network Filter
 
-A pure, `#![total]`, zero-panic IANA Special-Purpose Address Registry filter proved in AnTT down to x86-64 machine code. Originally extracted from [EgressMap](https://github.com/aleixbertranandreu/EgressMap) to harden headless browser probes against Server-Side Request Forgery (SSRF).
+A pure, `#![total]`, zero-panic IANA Special-Purpose Address Registry filter proved in AnTT down to x86-64 machine code. Designed as a reusable building block for security-critical egress guards (headless browsers, webhook dispatchers, SSRF proxies, and URL fetchers) that must guarantee non-public addresses are never contacted.
 
 ## Security Theorems Proved ([`proofs/Lib.antt`](proofs/Lib.antt))
 
@@ -29,4 +29,11 @@ From `rattle/`:
 ```sh
 bazel build //examples/ssrf_guard:ssrf_guard
 bazel test //examples/ssrf_guard:ssrf_guard_test
+```
+
+To build and run the standalone O3 CLI wrapper (`cli/`):
+
+```sh
+bazel build //examples/ssrf_guard/cli:ssrf_guard_cli
+printf 'V4 8 8 8 8\nV4 169 254 169 254\nPORT 443\nQUIT\n' | ./bazel-bin/examples/ssrf_guard/cli/ssrf_guard_cli
 ```

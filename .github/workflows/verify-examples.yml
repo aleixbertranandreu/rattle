@@ -1,0 +1,47 @@
+name: Verify Fork Examples (Rattle + AnTT)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rattle/examples/ssrf_guard/**"
+      - "rattle/examples/token_bucket/**"
+      - "rattle/scripts/install-prebuilt.sh"
+      - ".github/workflows/verify-examples.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Prove contracts & run rattle_test (x86-64 Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Bazelisk
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64" -o "$HOME/.local/bin/bazel"
+          chmod +x "$HOME/.local/bin/bazel"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Download SHA-256 verified prebuilt Rattle compiler
+        working-directory: rattle
+        run: ./scripts/install-prebuilt.sh
+
+      - name: Verify AnTT proofs and run proved unit tests
+        working-directory: rattle
+        run: |
+          bazel test \
+            //examples/ssrf_guard:ssrf_guard_test \
+            //examples/token_bucket:token_bucket_test
+
+      - name: Build O3 verified CLI binary and smoke-test
+        working-directory: rattle
+        run: |
+          bazel build //examples/ssrf_guard/cli:ssrf_guard_cli
+          out="$(printf 'V4 8 8 8 8\nV4 169 254 169 254\nV6 0 0 0 0 0 65535 32512 1\nPORT 443\nPORT 22\nQUIT\n' | ./bazel-bin/examples/ssrf_guard/cli/ssrf_guard_cli)"
+          expected=$'1\n0\n0\n1\n0'
+          test "$out" = "$expected"

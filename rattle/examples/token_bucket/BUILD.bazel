@@ -1,0 +1,15 @@
+# Copyright 2026 Aleix Bertran Andreu
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "token_bucket",
+    deps = ["//library/std"],
+)
+
+rattle_test(
+    name = "token_bucket_test",
+    size = "small",
+    crate = ":token_bucket",
+)

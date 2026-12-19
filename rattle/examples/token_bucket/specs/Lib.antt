@@ -1,0 +1,22 @@
+-- Copyright 2026 Aleix Bertran Andreu
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Mathematical specification for the formally verified integer Token Bucket rate limiter.
+
+from RattleGenerated.Prelude use
+    Bool, cond, false, leb, min, true, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+
+-- Ideal mathematical refill (over unbounded ℕ, impossible to overflow):
+-- min(capacity, min(tokens, capacity) + (elapsed_ms * rate_per_sec) / 1000)
+abbrev pub refill_tokens : ℕ → ℕ → ℕ → ℕ → ℕ
+refill_tokens tokens capacity elapsed_ms rate_per_sec =
+    min capacity (min tokens capacity + (elapsed_ms * rate_per_sec) / 1000)
+
+abbrev pub try_consume : ℕ → ℕ → ℕ → Bool × ℕ
+try_consume tokens capacity cost =
+    let clamped = min tokens capacity in
+    cond (leb cost clamped) (true, clamped - cost) (false, clamped)
+
+abbrev pub step_bucket : ℕ → ℕ → ℕ → ℕ → ℕ → Bool × ℕ
+step_bucket tokens capacity elapsed_ms rate_per_sec cost =
+    try_consume (refill_tokens tokens capacity elapsed_ms rate_per_sec) capacity cost

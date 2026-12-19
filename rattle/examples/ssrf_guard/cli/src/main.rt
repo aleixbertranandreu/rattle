@@ -1,0 +1,87 @@
+// Copyright 2026 Aleix Bertran Andreu
+// SPDX-License-Identifier: Apache-2.0
+
+//! Thin `#![dialect(Rust)]` O3 CLI shell over the formally verified `ssrf_guard` library.
+//!
+//! Line protocol (stdin -> stdout):
+//!   V4 <a> <b> <c> <d>                   -> 1 | 0
+//!   V6 <s0> <s1> <s2> <s3> <s4> <s5> <s6> <s7> -> 1 | 0
+//!   PORT <p>                             -> 1 | 0
+//!   QUIT                                 -> exit 0
+
+#![dialect(Rust)]
+
+use std::io::{self, BufRead, Write};
+use std::process::ExitCode;
+
+fn parse_u8(s: Option<&str>) -> Option<u8> {
+    s?.parse::<u8>().ok()
+}
+
+fn parse_u16(s: Option<&str>) -> Option<u16> {
+    s?.parse::<u16>().ok()
+}
+
+fn handle(line: &str, out: &mut impl Write) -> io::Result<bool> {
+    let mut parts = line.split_whitespace();
+    let Some(cmd) = parts.next() else {
+        return Ok(true);
+    };
+    match cmd {
+        "QUIT" => return Ok(false),
+        "V4" => {
+            if let (Some(a), Some(b), Some(c), Some(d)) = (
+                parse_u8(parts.next()),
+                parse_u8(parts.next()),
+                parse_u8(parts.next()),
+                parse_u8(parts.next()),
+            ) {
+                writeln!(out, "{}", if ssrf_guard::is_public_ipv4(a, b, c, d) { 1 } else { 0 })?;
+            } else {
+                writeln!(out, "ERR")?;
+            }
+        }
+        "V6" => {
+            if let (Some(s0), Some(s1), Some(s2), Some(s3), Some(s4), Some(s5), Some(s6), Some(s7)) = (
+                parse_u16(parts.next()),
+                parse_u16(parts.next()),
+                parse_u16(parts.next()),
+                parse_u16(parts.next()),
+                parse_u16(parts.next()),
+                parse_u16(parts.next()),
+                parse_u16(parts.next()),
+                parse_u16(parts.next()),
+            ) {
+                let ok = ssrf_guard::is_public_ipv6(s0, s1, s2, s3, s4, s5, s6, s7);
+                writeln!(out, "{}", if ok { 1 } else { 0 })?;
+            } else {
+                writeln!(out, "ERR")?;
+            }
+        }
+        "PORT" => {
+            if let Some(p) = parse_u16(parts.next()) {
+                writeln!(out, "{}", if ssrf_guard::is_allowed_port(p) { 1 } else { 0 })?;
+            } else {
+                writeln!(out, "ERR")?;
+            }
+        }
+        _ => {
+            writeln!(out, "ERR")?;
+        }
+    }
+    out.flush()?;
+    Ok(true)
+}
+
+fn main() -> io::Result<ExitCode> {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut out = stdout.lock();
+    for line_res in stdin.lock().lines() {
+        let line = line_res?;
+        if !handle(&line, &mut out)? {
+            break;
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}

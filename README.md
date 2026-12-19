@@ -1,13 +1,33 @@
-# Rattle (Fork: `aleixbertranandreu/rattle`)
+# Rattle — Prebuilt x86-64 Toolchain & Verified Systems Examples
 
-> **Upstream:** Forked from [`anthropics/rattle`](https://github.com/anthropics/rattle) (Apache-2.0, Copyright 2026 Anthropic PBC — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).
->
-> **What this fork adds:**
-> - **Prebuilt x86-64 Linux compiler binary (GitHub Release + SHA-256 verification):** Skip the 4–6 hour from-source bootstrap with `./rattle/scripts/install-prebuilt.sh` (Stage 4 == Stage 5 byte-for-byte deterministic O3 build).
-> - **Formally verified anti-SSRF networking example ([`rattle/examples/ssrf_guard`](rattle/examples/ssrf_guard/README.md)):** IANA IPv4/IPv6 network filter with 13 machine-checked AnTT security theorems proved down to x86-64 machine code (extracted from [EgressMap](https://github.com/aleixbertranandreu/EgressMap), where it achieved 100% parity across 13,697 differential cases and 17.3× speedup over Python `ipaddress`).
-> - **Quick start for external Bazel modules:** Documented below and in [`rattle/examples/ssrf_guard`](rattle/examples/ssrf_guard/README.md).
+[![Verify Fork Examples](https://github.com/aleixbertranandreu/rattle/actions/workflows/verify-examples.yml/badge.svg)](https://github.com/aleixbertranandreu/rattle/actions/workflows/verify-examples.yml)
+[![Release](https://img.shields.io/github/v/release/aleixbertranandreu/rattle?label=prebuilt%20x86-64)](https://github.com/aleixbertranandreu/rattle/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
+> **Upstream attribution:** Independent community fork of [`anthropics/rattle`](https://github.com/anthropics/rattle) (Apache-2.0, Copyright 2026 Anthropic PBC — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)). Upstream is published as an unmaintained research preview; this fork adds prebuilt deterministic binaries, formally verified networking & distributed-systems building blocks, CI verification, and external-module documentation.
+
+### What this fork adds
+
+| Addition | Location | Description |
+| :--- | :--- | :--- |
+| **Prebuilt x86-64 Linux Compiler** | [`rattle/scripts/install-prebuilt.sh`](rattle/scripts/install-prebuilt.sh) · [Releases](https://github.com/aleixbertranandreu/rattle/releases) | Downloads the byte-for-byte deterministic Stage 4 == Stage 5 O3 `rattle` compiler with SHA-256 verification — **10 seconds instead of a 4–6 hour bootstrap**. |
+| **Verified Anti-SSRF IPv4/IPv6 Filter + O3 CLI** | [`rattle/examples/ssrf_guard`](rattle/examples/ssrf_guard/README.md) | Pure `#![total]` IANA Special-Purpose Address Registry filter with **13 machine-checked AnTT security theorems** (loopback, RFC 1918, CGNAT, cloud IMDS `169.254/16`, IPv4-mapped IPv6 bypasses, ULA, link-local, multicast) + standalone O3 CLI wrapper. |
+| **Verified Token Bucket Rate Limiter** | [`rattle/examples/token_bucket`](rattle/examples/token_bucket/README.md) | Pure `#![total]` overflow-free `u64`/`u128` distributed-systems rate limiter with **8 machine-checked AnTT theorems** proving burst-capacity bounds, time monotonicity, exact token conservation, and balance preservation on denial. |
+| **External Bazel Module Guide** | [`rattle/docs/EXTERNAL_MODULES.md`](rattle/docs/EXTERNAL_MODULES.md) | Practical guide for consuming Rattle libraries/binaries from external Bazel modules (`MODULE.bazel`, `--override_module`, `#![dialect(Rust)]` callers with `requires` clauses). |
+| **Automated Proof CI** | [`.github/workflows/verify-examples.yml`](.github/workflows/verify-examples.yml) | Runs AnTT proof verification, `rattle_test`, and O3 CLI smoke tests on every push and PR. |
+
+### 10-Second Quick Start (x86-64 Linux + AVX2)
+
+```sh
+git clone --depth 1 https://github.com/aleixbertranandreu/rattle.git
+cd rattle/rattle
+./scripts/install-prebuilt.sh
+bazel test //examples/ssrf_guard:ssrf_guard_test //examples/token_bucket:token_bucket_test
+```
 
 ---
+
+*Original upstream README follows below.*
 
 Research preview. Upstream is not maintained and not accepting contributions.
 
@@ -55,7 +75,8 @@ The compiler itself is [bootstrapped directly from AnTT](rattle/README.md#bootst
 - [A verified compiler](rattle/examples/exprc/README.md) from a small expression language to x86 executables. Its specification is just an interpreter, and its theorem is one line: when Linux loads and runs the bytes it emits, they print what the interpreter returns.
 - [A verified zlib](rattle/examples/zlib/README.md) that decompresses whole files about 1.5x as fast as libdeflate, the fastest unverified library in our preliminary benchmark. Three implementations meet the same 500-line specification, and even the inline AVX-512 assembly is proved.
 - [A verified ray tracer](rattle/examples/ray_tracer/README.md), proved from the physics over real numbers down to floating point, SIMD and threads. Its specification is proven to converge to the rendering equation, and the implementation is competitive with industry ray tracers on millions of shapes (preliminary).
-- [A verified anti-SSRF IPv4/IPv6 network filter](rattle/examples/ssrf_guard/README.md) *(fork addition)*, proving 13 standalone IANA security theorems (blocking loopback, RFC 1918, CGNAT, cloud IMDS `169.254/16`, IPv4-mapped IPv6 bypasses, ULA, link-local, and multicast) down to x86-64 bytes.
+- [A verified anti-SSRF IPv4/IPv6 network filter](rattle/examples/ssrf_guard/README.md) *(fork addition)*, proving 13 standalone IANA security theorems (blocking loopback, RFC 1918, CGNAT, cloud IMDS `169.254/16`, IPv4-mapped IPv6 bypasses, ULA, link-local, and multicast) down to x86-64 bytes, plus a standalone O3 CLI.
+- [A verified integer token-bucket rate limiter](rattle/examples/token_bucket/README.md) *(fork addition)*, proving 8 distributed-systems invariants (capacity bounds, refill monotonicity, exact token conservation, overflow-free `u64`/`u128` arithmetic) down to x86-64 bytes.
 
 ### AnTT
 
@@ -70,7 +91,7 @@ The compiler itself is [bootstrapped directly from AnTT](rattle/README.md#bootst
 
 ## Getting Started
 
-- **Fast path (x86-64 Linux, prebuilt from this fork):** Run `cd rattle && ./scripts/install-prebuilt.sh` to download and SHA-256 verify `rattle/build/rattle` in seconds, then run `bazel test //examples/ssrf_guard:ssrf_guard_test`.
+- **Fast path (x86-64 Linux, prebuilt from this fork):** Run `cd rattle && ./scripts/install-prebuilt.sh` to download and SHA-256 verify `rattle/build/rattle` in seconds, then run `bazel test //examples/ssrf_guard:ssrf_guard_test //examples/token_bucket:token_bucket_test`. See [the external Bazel modules guide](rattle/docs/EXTERNAL_MODULES.md) to embed Rattle crates in another repository.
 - **From source:** To build the compiler yourself (4–6 hours), follow [building from source](rattle/README.md#building-from-source) and read [the guide](rattle/docs/GUIDE.md).
 - To learn AnTT, read [the primer](antt/docs/primer.md).
 - To work with an AI model, give it [the two skills](skills). They follow the Agent Skills format, so you can copy them into your tool's folder of skills.

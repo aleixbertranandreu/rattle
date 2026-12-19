@@ -1,0 +1,13 @@
+# Copyright 2026 Aleix Bertran Andreu
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "ssrf_guard_cli",
+    o3 = True,
+    deps = [
+        "//examples/ssrf_guard",
+        "//library/std",
+    ],
+)

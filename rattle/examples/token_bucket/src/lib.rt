@@ -1,0 +1,78 @@
+// Copyright 2026 Aleix Bertran Andreu
+// SPDX-License-Identifier: Apache-2.0
+
+//! Formally verified integer Token Bucket rate limiter.
+//!
+//! Pure `#![total]`, zero-panic, overflow-free token-bucket state transitions proved in AnTT
+//! down to x86-64 machine code: burst capacity is never exceeded, token conservation holds
+//! identically on every admission, denied requests leave balances untouched, and refills are
+//! monotonically non-decreasing in elapsed time across the full `u64` domain.
+
+#![targets("x86_64-linux")]
+
+/// Clamps `tokens` to `capacity` and adds `elapsed_ms * rate_per_sec / 1000` without ever
+/// overflowing `u64` or exceeding `capacity`.
+#[total]
+pub fn refill_tokens(tokens: u64, capacity: u64, elapsed_ms: u64, rate_per_sec: u64) -> u64
+    ensures bound { result ≤ capacity }
+    ensures exact { result ≡ specs.refill_tokens tokens capacity elapsed_ms rate_per_sec }
+{
+    let clamped = if tokens >= capacity { capacity } else { tokens };
+    let missing = capacity - clamped;
+    let added = ((elapsed_ms as u128) * (rate_per_sec as u128)) / 1000;
+    if added >= (missing as u128) {
+        capacity
+    } else {
+        clamped + (added as u64)
+    }
+}
+
+/// Attempts to consume `cost` tokens from `tokens` (clamped to `capacity`).
+/// Returns `(allowed, new_balance)` where `new_balance ≤ capacity`.
+#[total]
+pub fn try_consume(tokens: u64, capacity: u64, cost: u64) -> (bool, u64)
+    ensures bound { result.1 ≤ capacity }
+    ensures exact { result ≡ specs.try_consume tokens capacity cost }
+{
+    let clamped = if tokens >= capacity { capacity } else { tokens };
+    if cost <= clamped {
+        (true, clamped - cost)
+    } else {
+        (false, clamped)
+    }
+}
+
+/// Atomic refill + admission check in one total, overflow-free step.
+#[total]
+pub fn step_bucket(
+    tokens: u64,
+    capacity: u64,
+    elapsed_ms: u64,
+    rate_per_sec: u64,
+    cost: u64,
+) -> (bool, u64)
+    ensures bound { result.1 ≤ capacity }
+    ensures exact { result ≡ specs.step_bucket tokens capacity elapsed_ms rate_per_sec cost }
+{
+    let refilled = refill_tokens(tokens, capacity, elapsed_ms, rate_per_sec);
+    try_consume(refilled, capacity, cost)
+}
+
+#[test]
+fn token_bucket_refill_and_admission() {
+    // 10 req/sec, burst 20: start at 5, wait 500ms -> 10 tokens
+    assert!(refill_tokens(5, 20, 500, 10) == 10);
+    // Clamps at capacity even with huge elapsed time (no overflow)
+    assert!(refill_tokens(5, 20, 18_000_000_000_000_000_000, 1_000_000) == 20);
+    // Zero elapsed preserves valid balance
+    assert!(refill_tokens(12, 20, 0, 10) == 12);
+    // Admission deducts exact cost
+    let r1 = try_consume(10, 20, 4);
+    assert!(r1.0 && r1.1 == 6);
+    // Over-balance denies and preserves balance
+    let r2 = try_consume(6, 20, 7);
+    assert!(!r2.0 && r2.1 == 6);
+    // Full atomic step
+    let r3 = step_bucket(6, 20, 1000, 10, 12);
+    assert!(r3.0 && r3.1 == 4);
+}
