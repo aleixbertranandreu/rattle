@@ -147,7 +147,11 @@ Macros don't record their edition, so what one writes follows its caller's. But 
 
 ## What still needs a proof
 
-- **A call to a function with a `requires`,** unless that asks only for a closure's precondition, as `spawn`'s does.
+- **A call to a function with a `requires`,** unless that asks only for a closure's precondition, as `spawn`'s does. When the preconditions are already established by local guards (e.g. `if a <= 10000 && b <= 10000`), adding a one-line `proofs/Lib.antt` in the calling crate discharges them automatically:
+  ```antt
+  pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+  ```
+  Alternatively, library authors supporting incremental Rust-dialect callers can also expose a guarded wrapper returning `Option<T>` / `Result<T, E>` with no `requires`.
 - **An override of an iterator's `count`, `last`, `nth` or `nth_back`,** which owes its trait's `ensures`. The lemmas `counts_anyhow`, `lasts_anyhow` and `skips_anyhow` in `core` answer that, but the first needs some value of `Item`. Otherwise leave the override out.
 - **A claim that a function ends or never panics.** A proof learns when an integer operator panics, and what it returns.
 
